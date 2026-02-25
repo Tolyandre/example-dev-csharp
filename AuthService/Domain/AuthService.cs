@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
@@ -39,17 +40,28 @@ public class AuthService
 
         var tokenHandler = new JwtSecurityTokenHandler();
         var key = Encoding.ASCII.GetBytes(appSettings.Secret);
+        var isAdmin = agent.Login == "admin";
+        var userRole = isAdmin ? "ADMIN" : "SALESMAN";
+        var roles = isAdmin 
+            ? new[] { "ADMIN", "USER" } 
+            : new[] { "SALESMAN", "USER" };
+
+        var claims = new List<Claim>
+        {
+            new("sub", agent.Login),
+            new Claim(ClaimTypes.Name, agent.Login),
+            new Claim("avatar", agent.Avatar),
+            new Claim("userType", userRole)
+        };
+        
+        foreach (var role in roles)
+        {
+            claims.Add(new Claim(ClaimTypes.Role, role));
+        }
+
         var tokenDescriptor = new SecurityTokenDescriptor
         {
-            Subject = new ClaimsIdentity(new[]
-            {
-                new("sub", agent.Login),
-                new Claim(ClaimTypes.Name, agent.Login),
-                new Claim(ClaimTypes.Role, "SALESMAN"),
-                new Claim(ClaimTypes.Role, "USER"),
-                new Claim("avatar", agent.Avatar),
-                new Claim("userType", "SALESMAN")
-            }),
+            Subject = new ClaimsIdentity(claims),
             Expires = DateTime.UtcNow.AddDays(7),
             SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(key),
                 SecurityAlgorithms.HmacSha256Signature)
@@ -60,9 +72,9 @@ public class AuthService
         (
             tokenHandler.WriteToken(token),
             agent.Login,
-            new []{ "SALESMAN", "USER" },
+            roles,
             agent.Avatar,
-            "SALESMAN",
+            userRole,
             tokenDescriptor.Expires!.Value
         );
     }
